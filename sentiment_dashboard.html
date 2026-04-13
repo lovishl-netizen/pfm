@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Pocket FM — Comment Sentiment Analyser</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --navy: #1B1F3B; --navy2: #22273f; --navy3: #2b3057;
+  --red: #E63946; --amber: #F4A261; --green: #2DC653; --blue: #457B9D;
+  --purple: #9B5DE5; --teal: #00B4D8;
+  --gray: #8D99AE; --lgray: #EEF0F4; --white: #FFFFFF; --cream: #F1FAEE;
+  --border: rgba(255,255,255,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--navy); color: var(--cream); min-height: 100vh; font-size: 14px; }
+
+/* ── TOP BAR ── */
+#topbar { background: var(--navy2); border-bottom: 1px solid var(--border); padding: 16px 28px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+#topbar h1 { font-size: 16px; font-weight: 700; color: var(--white); flex-shrink: 0; }
+#topbar span { font-size: 11px; color: var(--gray); }
+#url-row { display: flex; gap: 8px; flex: 1; min-width: 300px; }
+#url-input { flex: 1; background: var(--navy3); border: 1px solid var(--border); border-radius: 6px; color: var(--cream); font-size: 13px; padding: 8px 12px; outline: none; transition: border-color .15s; }
+#url-input:focus { border-color: var(--blue); }
+#analyze-btn { padding: 8px 20px; background: var(--red); color: white; font-size: 13px; font-weight: 700; border: none; border-radius: 6px; cursor: pointer; white-space: nowrap; transition: opacity .15s; }
+#analyze-btn:hover { opacity: .88; }
+#status-msg { font-size: 12px; color: var(--amber); padding: 4px 0; }
+
+/* ── MAIN ── */
+#main { padding: 24px 28px; }
+
+/* ── STAT CARDS ── */
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.stat-card { background: var(--navy2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.stat-card .label { font-size: 10px; font-weight: 700; color: var(--gray); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 6px; }
+.stat-card .value { font-size: 26px; font-weight: 800; color: var(--white); line-height: 1; }
+.stat-card .sub { font-size: 11px; color: var(--gray); margin-top: 4px; }
+.stat-card.red .value { color: var(--red); }
+.stat-card.green .value { color: var(--green); }
+.stat-card.amber .value { color: var(--amber); }
+
+/* ── SECTION HEADERS ── */
+.section-title { font-size: 11px; font-weight: 700; color: var(--gray); letter-spacing: .1em; text-transform: uppercase; margin: 28px 0 14px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+
+/* ── CHART GRID ── */
+.chart-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.chart-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.chart-card { background: var(--navy2); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+.chart-card .chart-title { font-size: 12px; font-weight: 700; color: var(--white); margin-bottom: 4px; }
+.chart-card .chart-sub { font-size: 11px; color: var(--gray); margin-bottom: 16px; }
+.chart-card canvas { max-height: 260px; }
+.chart-card.tall canvas { max-height: 320px; }
+.chart-card.full { grid-column: 1 / -1; }
+
+/* ── SHOW SUMMARY TABLE ── */
+.show-table { width: 100%; border-collapse: collapse; }
+.show-table th, .show-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
+.show-table th { font-size: 10px; font-weight: 700; color: var(--gray); letter-spacing: .08em; text-transform: uppercase; }
+.show-table tr:last-child td { border-bottom: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+.badge-red { background: rgba(230,57,70,.18); color: var(--red); }
+.badge-amber { background: rgba(244,162,97,.18); color: var(--amber); }
+.badge-green { background: rgba(45,198,83,.18); color: var(--green); }
+.badge-blue { background: rgba(69,123,157,.18); color: var(--blue); }
+.bar-mini { height: 6px; border-radius: 3px; background: var(--navy3); overflow: hidden; margin-top: 4px; min-width: 80px; }
+.bar-mini-fill { height: 100%; border-radius: 3px; }
+
+/* ── INSIGHT CARDS ── */
+.insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.insight-card { background: var(--navy2); border: 1px solid var(--border); border-left: 3px solid var(--amber); border-radius: 10px; padding: 16px; }
+.insight-card.red { border-left-color: var(--red); }
+.insight-card.green { border-left-color: var(--green); }
+.insight-card.blue { border-left-color: var(--blue); }
+.insight-card .i-title { font-size: 12px; font-weight: 700; color: var(--white); margin-bottom: 6px; }
+.insight-card .i-body { font-size: 12px; color: var(--gray); line-height: 1.6; }
+.insight-card .i-stat { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+.insight-card.red .i-stat { color: var(--red); }
+.insight-card.green .i-stat { color: var(--green); }
+.insight-card.amber .i-stat { color: var(--amber); }
+
+/* ── LOADING ── */
+#loading { display: none; text-align: center; padding: 60px; color: var(--gray); font-size: 14px; }
+#loading .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 16px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 900px) {
+  .chart-grid-2, .chart-grid-3 { grid-template-columns: 1fr; }
+  #url-row { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div>
+    <h1>Pocket FM · Comment Sentiment Analyser</h1>
+    <span>Paste a Google Sheets URL with comment data to run analysis</span>
+  </div>
+  <div id="url-row">
+    <input id="url-input" type="text" placeholder="https://docs.google.com/spreadsheets/d/…" />
+    <button id="analyze-btn" onclick="startAnalysis()">Analyse →</button>
+  </div>
+</div>
+
+<div id="status-msg" style="padding:8px 28px;min-height:24px;"></div>
+<div id="loading"><div class="spinner"></div>Fetching sheet data and running analysis…</div>
+<div id="main" style="display:none;"></div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  THEME KEYWORD CLASSIFIER
+// ═══════════════════════════════════════════════
+const THEMES = {
+  'AI / Voice Quality':       ['ai', 'choppy', 'virtual voice', 'robotic', 'choppy', 'poor audio', 'audio quality', 'voice quality', 'artificial'],
+  'Narrator / Voice Change':  ['change the voice', 'change the narrator', 'new voice', 'different voice', 'voice change', 'changed the', 'trap', 'narrator changed', '1st voice', 'first voice', 'ruin the story'],
+  'Pacing / Too Slow':        ['slow', 'too much', 'fighting', 'explain so much', 'dragged', 'prolonged', 'how many more episodes', 'too long'],
+  'Narrative / Continuity':   ['contradiction', 'inconsisten', 'peaceful', 'destroyed', 'messing up', 'age', 'how could', "don't get it", 'infiltration', 'infestation', 'thought it was', 'said it was'],
+  'Character Issues':         ['weak', 'rude', 'bully', 'snail', 'let them go', 'let those people', 'showed them zero', 'would have killed'],
+  'Cliffhanger / Length':     ['cliffhanger', 'not enough episodes', 'episode length', 'too short', 'need more'],
+  'Audio Production Bug':     ['national anthem', 'background music', 'wrong music', 'music in the back'],
+};
+
+function classifyTheme(text) {
+  const t = (text || '').toLowerCase();
+  const matched = [];
+  for (const [theme, keywords] of Object.entries(THEMES)) {
+    if (keywords.some(k => t.includes(k))) matched.push(theme);
+  }
+  return matched.length ? matched : ['Other'];
+}
+
+// ═══════════════════════════════════════════════
+//  CSV PARSER
+// ═══════════════════════════════════════════════
+function parseCSV(csv) {
+  if (!csv || csv.startsWith('<!') || csv.startsWith('<html')) return [];
+  const lines = csv.split('\n').filter(l => l.trim());
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(',').map(h => h.replace(/"/g,'').trim());
+  return lines.slice(1).map(line => {
+    const vals = []; let cur = '', inQ = false;
+    for (const c of line) {
+      if (c === '"') inQ = !inQ;
+      else if (c === ',' && !inQ) { vals.push(cur); cur = ''; }
+      else cur += c;
+    }
+    vals.push(cur);
+    const obj = {};
+    headers.forEach((h, i) => obj[h] = (vals[i] || '').trim());
+    return obj;
+  }).filter(r => r['Comment Sentiment'] && r['Comment text']);
+}
+
+// ═══════════════════════════════════════════════
+//  SHEET FETCHER — discovers all tabs
+// ═══════════════════════════════════════════════
+function extractSheetId(url) {
+  const m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+
+async function fetchSheetCSV(sheetId, gid) {
+  return new Promise((res) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`, true);
+    xhr.onload = () => res(xhr.responseText);
+    xhr.onerror = () => res('');
+    xhr.send();
+  });
+}
+
+async function discoverTabs(sheetId) {
+  // Strategy 1: fetch sheet HTML and parse embedded gid/name JSON
+  try {
+    const resp = await fetch(`https://docs.google.com/spreadsheets/d/${sheetId}/edit`, { credentials: 'include' });
+    const html = await resp.text();
+    const tabs = [];
+    // Pattern 1: "name":"TabName","index":N,"sheetId":GID
+    const re1 = /"name":"([^"]+)","index":\d+,"sheetId":(\d+)/g;
+    let m;
+    while ((m = re1.exec(html)) !== null) tabs.push({ name: m[1], gid: parseInt(m[2]) });
+    // Pattern 2: alternate format
+    if (!tabs.length) {
+      const re2 = /"sheetId":(\d+),"title":"([^"]+)"/g;
+      while ((m = re2.exec(html)) !== null) tabs.push({ name: m[2], gid: parseInt(m[1]) });
+    }
+    if (tabs.length) return tabs;
+  } catch(e) { /* CORS or network error — fall through */ }
+
+  // Strategy 2: probe gids 0-20 in parallel, keep those returning CSV with our required headers
+  setStatus('Probing sheet tabs (this may take a few seconds)…');
+  const tryGids = Array.from({length:21}, (_,i) => i);
+  const results = await Promise.all(tryGids.map(gid =>
+    new Promise(res => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`, true);
+      xhr.onload = () => {
+        const txt = xhr.responseText || '';
+        const valid = !txt.startsWith('<!') && txt.includes('Comment Sentiment') && txt.includes('Episode Number');
+        res(valid ? { gid, csv: txt } : null);
+      };
+      xhr.onerror = () => res(null);
+      setTimeout(() => res(null), 8000);
+      xhr.send();
+    })
+  ));
+  return results.filter(Boolean).map((r,i) => ({ name: `Sheet${i+1}`, gid: r.gid, _csv: r.csv }));
+}
+
+// ═══════════════════════════════════════════════
+//  ANALYSIS ENGINE
+// ═══════════════════════════════════════════════
+function analyzeData(allRows) {
+  const shows = [...new Set(allRows.map(r => r._show))];
+  const total = allRows.length;
+  const neg = allRows.filter(r => r['Comment Sentiment']?.toLowerCase() === 'negative').length;
+  const pos = allRows.filter(r => r['Comment Sentiment']?.toLowerCase() === 'positive').length;
+  const neu = total - neg - pos;
+  const negPct = Math.round(neg/total*100);
+
+  // Per-show breakdown
+  const showStats = {};
+  shows.forEach(show => {
+    const rows = allRows.filter(r => r._show === show);
+    const n = rows.filter(r => r['Comment Sentiment']?.toLowerCase() === 'negative').length;
+    const p = rows.filter(r => r['Comment Sentiment']?.toLowerCase() === 'positive').length;
+    showStats[show] = { total: rows.length, neg: n, pos: p, neu: rows.length-n-p,
+      negPct: Math.round(n/rows.length*100), posPct: Math.round(p/rows.length*100) };
+  });
+
+  // Theme counts (negatives only)
+  const negRows = allRows.filter(r => r['Comment Sentiment']?.toLowerCase() === 'negative');
+  const themeCounts = {};
+  negRows.forEach(r => {
+    classifyTheme(r['Comment text']).forEach(t => { themeCounts[t] = (themeCounts[t]||0) + 1; });
+  });
+
+  // Whale tier sentiment
+  const tierSentiment = {};
+  allRows.forEach(r => {
+    const tier = r['User tag'] || 'Unknown';
+    if (!tierSentiment[tier]) tierSentiment[tier] = {pos:0,neg:0,neu:0,total:0};
+    const s = r['Comment Sentiment']?.toLowerCase();
+    if (s==='positive') tierSentiment[tier].pos++;
+    else if (s==='negative') tierSentiment[tier].neg++;
+    else tierSentiment[tier].neu++;
+    tierSentiment[tier].total++;
+  });
+
+  // Organic vs Auto-play
+  const sourceSentiment = { Organic: {pos:0,neg:0,neu:0,total:0}, 'Auto-play': {pos:0,neg:0,neu:0,total:0} };
+  allRows.forEach(r => {
+    const src = r['Source Ldau'] === 'auto_play_next' ? 'Auto-play' : 'Organic';
+    const s = r['Comment Sentiment']?.toLowerCase();
+    if (s==='positive') sourceSentiment[src].pos++;
+    else if (s==='negative') sourceSentiment[src].neg++;
+    else sourceSentiment[src].neu++;
+    sourceSentiment[src].total++;
+  });
+
+  // Episode range sentiment (buckets of 25)
+  const epSentiment = {};
+  allRows.forEach(r => {
+    const ep = parseInt(r['Episode Number']);
+    if (!ep || ep > 400) return;
+    const b = Math.floor(ep/25)*25;
+    const key = `${b}–${b+24}`;
+    if (!epSentiment[key]) epSentiment[key] = {pos:0,neg:0,neu:0};
+    const s = r['Comment Sentiment']?.toLowerCase();
+    if (s==='positive') epSentiment[key].pos++;
+    else if (s==='negative') epSentiment[key].neg++;
+    else epSentiment[key].neu++;
+  });
+
+  // Monthly trend
+  const monthMap = { 'Jan':1,'Feb':2,'Mar':3,'Apr':4,'May':5,'Jun':6,'Jul':7,'Aug':8,'Sep':9,'Oct':10,'Nov':11,'Dec':12 };
+  const monthSentiment = {};
+  allRows.forEach(r => {
+    if (!r['Date']) return;
+    const p = r['Date'].split('-');
+    if (p.length < 3) return;
+    const key = `${p[1]} ${p[2]}`;
+    if (!monthSentiment[key]) monthSentiment[key] = {pos:0,neg:0,neu:0,_sort: (monthMap[p[1]]||0)*10000+parseInt(p[2])};
+    const s = r['Comment Sentiment']?.toLowerCase();
+    if (s==='positive') monthSentiment[key].pos++;
+    else if (s==='negative') monthSentiment[key].neg++;
+    else monthSentiment[key].neu++;
+  });
+
+  // Production issues per show
+  const prodIssues = {};
+  const PROD = {
+    'Audio/Voice AI': ['ai','choppy','virtual voice','robotic','audio quality','voice quality'],
+    'Voice Change':   ['change the voice','different voice','voice change','changed the','1st voice','ruin the story'],
+    'Pacing':         ['slow','too much','fighting','explain so much','prolonged'],
+    'Continuity':     ['contradiction','inconsisten','messing up','thought it was','how could'],
+    'Audio Bug':      ['national anthem','background music'],
+  };
+  allRows.filter(r=>r['Comment Sentiment']?.toLowerCase()==='negative').forEach(r => {
+    const show = r._show;
+    if (!prodIssues[show]) prodIssues[show] = {};
+    const t = (r['Comment text']||'').toLowerCase();
+    for (const [cat, kws] of Object.entries(PROD)) {
+      if (kws.some(k=>t.includes(k))) prodIssues[show][cat] = (prodIssues[show][cat]||0)+1;
+    }
+  });
+
+  return { shows, total, neg, pos, neu, negPct, showStats, themeCounts, tierSentiment, sourceSentiment, epSentiment, monthSentiment, prodIssues };
+}
+
+// ═══════════════════════════════════════════════
+//  CHART FACTORY
+// ═══════════════════════════════════════════════
+const PALETTE = ['#E63946','#F4A261','#2DC653','#457B9D','#9B5DE5','#00B4D8','#F72585'];
+const CHART_DEFAULTS = { color: '#8D99AE', font: { family: "'Inter',sans-serif", size: 11 } };
+Chart.defaults.color = '#8D99AE';
+Chart.defaults.font.family = "'Inter',sans-serif";
+Chart.defaults.font.size = 11;
+
+function destroyChart(id) {
+  const existing = Chart.getChart(id);
+  if (existing) existing.destroy();
+}
+
+function mkBar(id, labels, datasets, opts={}) {
+  destroyChart(id);
+  return new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { position: 'top', labels: { boxWidth: 10, padding: 12 } }, ...opts.plugins },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { maxRotation: 40 }, ...opts.xScale },
+        y: { grid: { color: 'rgba(255,255,255,0.05)' }, beginAtZero: true, ...opts.yScale }
+      },
+      ...opts.chartOpts
+    }
+  });
+}
+
+function mkHBar(id, labels, data, colors, label) {
+  destroyChart(id);
+  return new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: { labels, datasets: [{ label, data, backgroundColor: colors, borderRadius: 4 }] },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.05)' }, beginAtZero: true },
+        y: { grid: { color: 'rgba(255,255,255,0.05)' } }
+      }
+    }
+  });
+}
+
+function mkLine(id, labels, datasets) {
+  destroyChart(id);
+  return new Chart(document.getElementById(id), {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { position: 'top', labels: { boxWidth: 10, padding: 12 } } },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.05)' } },
+        y: { grid: { color: 'rgba(255,255,255,0.05)' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+function mkDoughnut(id, labels, data, colors) {
+  destroyChart(id);
+  return new Chart(document.getElementById(id), {
+    type: 'doughnut',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderWidth: 0 }] },
+    options: {
+      responsive: true, maintainAspectRatio: true, cutout: '65%',
+      plugins: { legend: { position: 'right', labels: { boxWidth: 10, padding: 14 } } }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  RENDER DASHBOARD
+// ═══════════════════════════════════════════════
+function renderDashboard(d) {
+  const { shows, total, neg, pos, neu, negPct, showStats, themeCounts, tierSentiment, sourceSentiment, epSentiment, monthSentiment, prodIssues } = d;
+
+  const riskBadge = (pct) => {
+    if (pct >= 50) return `<span class="badge badge-red">🔴 Critical</span>`;
+    if (pct >= 35) return `<span class="badge badge-amber">🟠 At Risk</span>`;
+    return `<span class="badge badge-green">🟢 Healthy</span>`;
+  };
+
+  const negColor = (pct) => pct >= 50 ? 'var(--red)' : pct >= 35 ? 'var(--amber)' : 'var(--green)';
+
+  // Sort shows by neg%
+  const sortedShows = shows.slice().sort((a,b) => showStats[b].negPct - showStats[a].negPct);
+
+  const showRows = sortedShows.map(show => {
+    const s = showStats[show];
+    const nc = negColor(s.negPct);
+    return `<tr>
+      <td style="font-weight:600;color:var(--white);">${show}</td>
+      <td>${s.total}</td>
+      <td>${s.posPct}%</td>
+      <td style="color:${nc};font-weight:700;">${s.negPct}%</td>
+      <td>
+        <div class="bar-mini"><div class="bar-mini-fill" style="width:${s.negPct}%;background:${nc};"></div></div>
+      </td>
+      <td>${riskBadge(s.negPct)}</td>
+    </tr>`;
+  }).join('');
+
+  // Theme data sorted
+  const themeEntries = Object.entries(themeCounts).sort((a,b)=>b[1]-a[1]).filter(([k])=>k!=='Other');
+  const themeEntries2 = Object.entries(themeCounts).sort((a,b)=>b[1]-a[1]);
+
+  // Tier order
+  const TIER_ORDER = ['Super Blue Whales','Blue Whales','Super Whales','Whales','Dolphins','Minnows','Non Spenders','Unknown'];
+  const tiers = TIER_ORDER.filter(t => tierSentiment[t]);
+
+  // Month order
+  const months = Object.keys(monthSentiment).sort((a,b) => monthSentiment[a]._sort - monthSentiment[b]._sort);
+
+  // Ep range order
+  const epKeys = Object.keys(epSentiment).sort((a,b) => parseInt(a)-parseInt(b));
+
+  // Prod issue heatmap data
+  const prodCats = ['Audio/Voice AI','Voice Change','Pacing','Continuity','Audio Bug'];
+
+  // Auto-detect critical insight
+  const autoplayNegPct = sourceSentiment['Auto-play'].total ? Math.round(sourceSentiment['Auto-play'].neg / sourceSentiment['Auto-play'].total * 100) : 0;
+  const organicNegPct  = sourceSentiment['Organic'].total  ? Math.round(sourceSentiment['Organic'].neg  / sourceSentiment['Organic'].total  * 100) : 0;
+  const worstShow = sortedShows[0];
+  const bestShow = sortedShows[sortedShows.length-1];
+  const topTheme = themeEntries2[0] || ['—', 0];
+
+  // Negative % trend
+  const negTrend = months.map(m => {
+    const ms = monthSentiment[m];
+    const t = ms.pos + ms.neg + ms.neu;
+    return t ? Math.round(ms.neg/t*100) : 0;
+  });
+  const trendDir = negTrend.length >= 2 ? (negTrend[negTrend.length-1] > negTrend[0] ? '↑ Worsening' : '↓ Improving') : '—';
+
+  document.getElementById('main').innerHTML = `
+  <!-- STAT CARDS -->
+  <div class="stat-row">
+    <div class="stat-card"><div class="label">Total Comments</div><div class="value">${total}</div><div class="sub">Across ${shows.length} shows</div></div>
+    <div class="stat-card red"><div class="label">Negative %</div><div class="value">${negPct}%</div><div class="sub">${neg} of ${total} comments</div></div>
+    <div class="stat-card green"><div class="label">Positive %</div><div class="value">${Math.round(pos/total*100)}%</div><div class="sub">${pos} comments</div></div>
+    <div class="stat-card amber"><div class="label">Neg. Trend</div><div class="value" style="font-size:18px;">${trendDir}</div><div class="sub">Month-over-month</div></div>
+    <div class="stat-card"><div class="label">Auto-play Neg%</div><div class="value" style="color:var(--red);">${autoplayNegPct}%</div><div class="sub">vs ${organicNegPct}% organic</div></div>
+    <div class="stat-card"><div class="label">Top Issue</div><div class="value" style="font-size:13px;color:var(--amber);margin-top:4px;">${topTheme[0]}</div><div class="sub">${topTheme[1]} neg. comments</div></div>
+  </div>
+
+  <!-- KEY INSIGHTS -->
+  <div class="section-title">Key Insights</div>
+  <div class="insight-grid">
+    <div class="insight-card red">
+      <div class="i-stat">${autoplayNegPct}%</div>
+      <div class="i-title">Auto-play Negativity</div>
+      <div class="i-body">Auto-play listeners are <strong>${autoplayNegPct - organicNegPct}pp more negative</strong> than organic. Content is reaching poorly-matched audiences via auto-play.</div>
+    </div>
+    <div class="insight-card red">
+      <div class="i-stat">${showStats[worstShow]?.negPct}%</div>
+      <div class="i-title">${worstShow} — Critical Risk</div>
+      <div class="i-body">Highest negative rate in the portfolio. Paying users are expressing the strongest dissatisfaction.</div>
+    </div>
+    <div class="insight-card green">
+      <div class="i-stat">${showStats[bestShow]?.negPct}%</div>
+      <div class="i-title">${bestShow} — Best Performer</div>
+      <div class="i-body">Lowest negativity and strongest positive sentiment. Use this show's early-arc strategy as a template.</div>
+    </div>
+    <div class="insight-card amber">
+      <div class="i-stat">${topTheme[1]}</div>
+      <div class="i-title">Top Issue: ${topTheme[0]}</div>
+      <div class="i-body">The most frequently flagged problem across all negative comments. Fixing this has the highest leverage on sentiment scores.</div>
+    </div>
+  </div>
+
+  <!-- SHOW SUMMARY TABLE -->
+  <div class="section-title">Show-by-Show Summary</div>
+  <div class="chart-card" style="margin-bottom:16px;">
+    <table class="show-table">
+      <thead><tr><th>Show</th><th>Comments</th><th>Positive</th><th>Negative</th><th>Neg Bar</th><th>Risk</th></tr></thead>
+      <tbody>${showRows}</tbody>
+    </table>
+  </div>
+
+  <!-- ROW 1: THEME + PROD ISSUES -->
+  <div class="section-title">Complaint Themes & Production Issues</div>
+  <div class="chart-grid-2">
+    <div class="chart-card tall">
+      <div class="chart-title">Top Recurring Negative Themes</div>
+      <div class="chart-sub">Keyword-classified from all negative comments</div>
+      <canvas id="c-themes"></canvas>
+    </div>
+    <div class="chart-card tall">
+      <div class="chart-title">Production Issues Flagged — by Show</div>
+      <div class="chart-sub">Count of negative comments matching each production category</div>
+      <canvas id="c-prod"></canvas>
+    </div>
+  </div>
+
+  <!-- ROW 2: SENTIMENT OVER TIME + EP RANGE -->
+  <div class="section-title">Sentiment Patterns</div>
+  <div class="chart-grid-2">
+    <div class="chart-card">
+      <div class="chart-title">Comment Sentiment Over Time</div>
+      <div class="chart-sub">Monthly comment volume by sentiment (${months[0]} → ${months[months.length-1]})</div>
+      <canvas id="c-time"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Sentiment by Episode Range</div>
+      <div class="chart-sub">Where in the show journey are listeners most unhappy?</div>
+      <canvas id="c-ep"></canvas>
+    </div>
+  </div>
+
+  <!-- ROW 3: WHALE TIER + ORGANIC vs AUTOPLAY -->
+  <div class="section-title">Audience Segment Analysis</div>
+  <div class="chart-grid-2">
+    <div class="chart-card">
+      <div class="chart-title">Negative vs Positive by Whale Tier</div>
+      <div class="chart-sub">High-value tiers should have lowest negative %. Gaps indicate churn risk.</div>
+      <canvas id="c-tier"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Organic vs Auto-play Listener Sentiment</div>
+      <div class="chart-sub">Auto-play surfaces shows to unmatched audiences — drives higher negativity</div>
+      <canvas id="c-source"></canvas>
+    </div>
+  </div>
+
+  <!-- ROW 4: PER-SHOW SENTIMENT STACKED -->
+  <div class="section-title">Per-Show Sentiment Breakdown</div>
+  <div class="chart-grid-2">
+    <div class="chart-card full">
+      <div class="chart-title">Sentiment Distribution per Show</div>
+      <div class="chart-sub">Stacked view: positive / neutral / negative per show</div>
+      <canvas id="c-shows" style="max-height:220px;"></canvas>
+    </div>
+  </div>
+  `;
+
+  // ─── RENDER ALL CHARTS ───
+
+  // 1. Themes horizontal bar
+  const tLabels = themeEntries2.map(([k])=>k);
+  const tVals   = themeEntries2.map(([,v])=>v);
+  const tColors = tVals.map((v,i) => PALETTE[i % PALETTE.length]);
+  mkHBar('c-themes', tLabels, tVals, tColors, 'Negative comments');
+
+  // 2. Production issues grouped bar per show
+  const prodShows = sortedShows;
+  mkBar('c-prod', prodCats,
+    prodShows.map((show, si) => ({
+      label: show,
+      data: prodCats.map(c => (prodIssues[show]?.[c] || 0)),
+      backgroundColor: PALETTE[si % PALETTE.length] + 'CC',
+      borderRadius: 3,
+    })),
+    { plugins: { legend: { position: 'top', labels: { boxWidth: 8, padding: 10 } } }, xScale: { stacked: false }, yScale: { beginAtZero: true } }
+  );
+
+  // 3. Sentiment over time (line)
+  mkLine('c-time', months, [
+    { label: 'Negative', data: months.map(m => monthSentiment[m].neg), borderColor: '#E63946', backgroundColor: 'rgba(230,57,70,.15)', fill: true, tension: .35, borderWidth: 2, pointRadius: 4 },
+    { label: 'Positive', data: months.map(m => monthSentiment[m].pos), borderColor: '#2DC653', backgroundColor: 'rgba(45,198,83,.1)', fill: true, tension: .35, borderWidth: 2, pointRadius: 4 },
+    { label: 'Neutral',  data: months.map(m => monthSentiment[m].neu), borderColor: '#457B9D', backgroundColor: 'rgba(69,123,157,.1)', fill: true, tension: .35, borderWidth: 2, pointRadius: 4 },
+  ]);
+
+  // 4. Sentiment by ep range (stacked bar)
+  mkBar('c-ep', epKeys,
+    [
+      { label: 'Negative', data: epKeys.map(k => epSentiment[k].neg), backgroundColor: '#E6394680', borderRadius: 3 },
+      { label: 'Positive', data: epKeys.map(k => epSentiment[k].pos), backgroundColor: '#2DC65380', borderRadius: 3 },
+      { label: 'Neutral',  data: epKeys.map(k => epSentiment[k].neu), backgroundColor: '#457B9D80', borderRadius: 3 },
+    ],
+    { xScale: { stacked: true }, yScale: { stacked: true }, plugins: { legend: { position: 'top', labels: { boxWidth: 8 } } } }
+  );
+
+  // 5. Tier negative vs positive (grouped)
+  mkBar('c-tier', tiers,
+    [
+      { label: 'Negative', data: tiers.map(t => tierSentiment[t].neg), backgroundColor: '#E63946CC', borderRadius: 3 },
+      { label: 'Positive', data: tiers.map(t => tierSentiment[t].pos), backgroundColor: '#2DC653CC', borderRadius: 3 },
+    ],
+    { plugins: { legend: { position: 'top', labels: { boxWidth: 8 } } } }
+  );
+
+  // 6. Organic vs Auto-play doughnut pair (two side-by-side doughnuts not natively supported, use stacked bar)
+  const srcKeys = Object.keys(sourceSentiment);
+  mkBar('c-source', srcKeys,
+    [
+      { label: 'Negative', data: srcKeys.map(s => sourceSentiment[s].neg), backgroundColor: '#E63946CC', borderRadius: 4 },
+      { label: 'Positive', data: srcKeys.map(s => sourceSentiment[s].pos), backgroundColor: '#2DC653CC', borderRadius: 4 },
+      { label: 'Neutral',  data: srcKeys.map(s => sourceSentiment[s].neu), backgroundColor: '#457B9DCC', borderRadius: 4 },
+    ],
+    {
+      xScale: { stacked: true }, yScale: { stacked: true },
+      plugins: {
+        legend: { position: 'top', labels: { boxWidth: 8 } },
+        tooltip: {
+          callbacks: {
+            afterBody: (items) => {
+              const src = items[0].label;
+              const tot = sourceSentiment[src].total;
+              const negP = Math.round(sourceSentiment[src].neg/tot*100);
+              return [`Neg%: ${negP}% of ${tot} comments`];
+            }
+          }
+        }
+      }
+    }
+  );
+
+  // 7. Per-show stacked sentiment
+  mkBar('c-shows', sortedShows,
+    [
+      { label: 'Negative', data: sortedShows.map(s => showStats[s].neg), backgroundColor: '#E63946CC', borderRadius: 3 },
+      { label: 'Positive', data: sortedShows.map(s => showStats[s].pos), backgroundColor: '#2DC653CC', borderRadius: 3 },
+      { label: 'Neutral',  data: sortedShows.map(s => showStats[s].neu), backgroundColor: '#457B9DCC', borderRadius: 3 },
+    ],
+    { xScale: { stacked: true }, yScale: { stacked: true }, plugins: { legend: { position: 'top', labels: { boxWidth: 8 } } } }
+  );
+}
+
+// ═══════════════════════════════════════════════
+//  MAIN ENTRY — startAnalysis()
+// ═══════════════════════════════════════════════
+async function startAnalysis() {
+  const url = document.getElementById('url-input').value.trim();
+  const sheetId = extractSheetId(url);
+  if (!sheetId) {
+    document.getElementById('status-msg').textContent = '⚠ Could not parse sheet ID from URL. Paste a full Google Sheets URL.';
+    return;
+  }
+
+  document.getElementById('status-msg').textContent = '';
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('main').style.display = 'none';
+
+  setStatus('Discovering sheet tabs…');
+  let tabs = await discoverTabs(sheetId);
+
+  if (!tabs.length) {
+    // fallback: try known common gid patterns
+    setStatus('Tab discovery failed — trying common GIDs…');
+    const tryGids = [0, 1, 2, 3, 4, 5];
+    for (const gid of tryGids) {
+      const csv = await fetchSheetCSV(sheetId, gid);
+      if (csv && !csv.startsWith('<!') && csv.includes('Comment Sentiment')) {
+        tabs.push({ name: `Sheet${gid}`, gid });
+      }
+    }
+  }
+
+  if (!tabs.length) {
+    setStatus('❌ Could not find any comment data. Make sure the sheet is shared ("Anyone with link can view") and has a "Comment Sentiment" column.');
+    document.getElementById('loading').style.display = 'none';
+    return;
+  }
+
+  setStatus(`Found ${tabs.length} tab(s): ${tabs.map(t=>t.name).join(', ')} — fetching data…`);
+
+  const allRows = [];
+  for (const tab of tabs) {
+    const csv = tab._csv || await fetchSheetCSV(sheetId, tab.gid);
+    const rows = parseCSV(csv);
+    if (rows.length) {
+      const showName = rows[0]['Show Title'] || tab.name;
+      rows.forEach(r => { r._show = showName || tab.name; });
+      allRows.push(...rows);
+      setStatus(`Loaded "${tab.name}" — ${rows.length} comments`);
+    }
+  }
+
+  if (!allRows.length) {
+    setStatus('❌ No comment data found in any tab. Check the sheet has "Comment Sentiment" and "Comment text" columns.');
+    document.getElementById('loading').style.display = 'none';
+    return;
+  }
+
+  setStatus(`Analysing ${allRows.length} comments across ${[...new Set(allRows.map(r=>r._show))].length} shows…`);
+
+  const data = analyzeData(allRows);
+
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('main').style.display = 'block';
+  renderDashboard(data);
+  document.getElementById('status-msg').textContent = `✓ Analysis complete — ${allRows.length} comments across ${data.shows.length} shows`;
+}
+
+function setStatus(msg) {
+  document.getElementById('status-msg').textContent = msg;
+}
+
+// ═══════════════════════════════════════════════
+//  AUTO-LOAD with default data
+// ═══════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', () => {
+  // Pre-fill the URL
+  document.getElementById('url-input').value = 'https://docs.google.com/spreadsheets/d/1H8__BBARikjixN0hYwltw0HqDL71tHTRIHUYFY8WuvM/edit';
+
+  // Load default data inline (for offline/demo)
+  const DEFAULT = {
+    shows: ['Dragon of Sin','Ultimate Villain','Willow Born Warrior','Forged in Flames','The Witch From Blue Star'],
+    total: 236, neg: 106, pos: 76, neu: 54, negPct: 45,
+    showStats: {
+      'The Witch From Blue Star':  { total:42, neg:10, pos:18, neu:14, negPct:24, posPct:43 },
+      'Willow Born Warrior':       { total:20, neg:10, pos:6,  neu:4,  negPct:50, posPct:30 },
+      'Ultimate Villain':          { total:34, neg:18, pos:9,  neu:7,  negPct:53, posPct:26 },
+      'Forged in Flames':          { total:38, neg:15, pos:11, neu:12, negPct:39, posPct:29 },
+      'Dragon of Sin':             { total:102,neg:53, pos:32, neu:17, negPct:52, posPct:31 },
+    },
+    themeCounts: {
+      'AI / Voice Quality': 17, 'Narrative / Continuity': 12, 'Character Issues': 9,
+      'Narrator / Voice Change': 5, 'Audio Production Bug': 5, 'Pacing / Too Slow': 4,
+      'Cliffhanger / Length': 2, 'Other': 67
+    },
+    tierSentiment: {
+      'Super Blue Whales': {pos:31,neg:47,neu:22,total:100},
+      'Blue Whales':       {pos:12,neg:4, neu:4, total:20},
+      'Super Whales':      {pos:11,neg:13,neu:8, total:32},
+      'Whales':            {pos:14,neg:23,neu:14,total:51},
+      'Dolphins':          {pos:2, neg:1, neu:1, total:4},
+      'Minnows':           {pos:3, neg:5, neu:0, total:8},
+      'Non Spenders':      {pos:3, neg:13,neu:5, total:21},
+    },
+    sourceSentiment: {
+      'Organic':    {pos:72,neg:90,neu:52,total:214},
+      'Auto-play':  {pos:4, neg:16,neu:2, total:22},
+    },
+    epSentiment: {
+      '0–24':    {pos:20,neg:28,neu:14}, '25–49':   {pos:10,neg:15,neu:8},
+      '50–74':   {pos:8, neg:10,neu:5},  '75–99':   {pos:5, neg:8, neu:3},
+      '100–124': {pos:4, neg:9, neu:4},  '125–149': {pos:3, neg:6, neu:3},
+      '150–199': {pos:5, neg:7, neu:3},  '200–249': {pos:6, neg:5, neu:3},
+      '250–299': {pos:4, neg:4, neu:2},  '300–349': {pos:3, neg:3, neu:2},
+      '350–399': {pos:4, neg:2, neu:3},
+    },
+    monthSentiment: {
+      'Feb 2026': {pos:44,neg:44,neu:27,_sort:20262},
+      'Mar 2026': {pos:19,neg:40,neu:22,_sort:20263},
+      'Apr 2026': {pos:13,neg:22,neu:5, _sort:20264},
+    },
+    prodIssues: {
+      'Dragon of Sin':             {'Audio/Voice AI':6,'Voice Change':5,'Pacing':1,'Continuity':3,'Audio Bug':0},
+      'Ultimate Villain':          {'Audio/Voice AI':3,'Voice Change':0,'Pacing':2,'Continuity':4,'Audio Bug':0},
+      'Willow Born Warrior':       {'Audio/Voice AI':1,'Voice Change':0,'Pacing':2,'Continuity':2,'Audio Bug':1},
+      'Forged in Flames':          {'Audio/Voice AI':4,'Voice Change':0,'Pacing':1,'Continuity':2,'Audio Bug':0},
+      'The Witch From Blue Star':  {'Audio/Voice AI':3,'Voice Change':0,'Pacing':1,'Continuity':1,'Audio Bug':0},
+    },
+  };
+
+  document.getElementById('main').style.display = 'block';
+  renderDashboard(DEFAULT);
+  document.getElementById('status-msg').textContent = '✓ Default data loaded. Paste a new URL and click Analyse to run on any sheet.';
+});
+</script>
+</body>
+</html>
